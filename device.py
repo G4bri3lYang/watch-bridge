@@ -18,6 +18,7 @@ from datetime import datetime
 
 import pair
 import probe
+import udid
 
 
 class WatchSession:
@@ -30,6 +31,7 @@ class WatchSession:
         self.apps = []
         self.alarms = []
         self.watchfaces = []
+        self.udid = None
 
         base = os.path.dirname(os.path.abspath(__file__))
         os.makedirs(os.path.join(base, "logs"), exist_ok=True)
@@ -142,11 +144,14 @@ class WatchSession:
     # -- queries -----------------------------------------------------------
 
     async def refresh(self):
-        """Battery, product info and the installed app list."""
+        """Battery, product info, the installed app list, and the UDID."""
         await self.p.step_verify(None)
         self.info = dict(self.p.info)
         self.apps = await self.p.step_app_list(None)
-        return {"info": self.info, "apps": self.apps}
+        serial = (self.info.get("product") or {}).get(9)
+        # the BLE address, not the one ProductInfo reports - they differ
+        self.udid = udid.compute(serial, self.address)
+        return {"info": self.info, "apps": self.apps, "udid": self.udid}
 
     async def read_alarms(self):
         self.alarms = await self.p.step_alarms(None)

@@ -223,7 +223,7 @@ class App:
         ttk.Button(btns, text="刷新", command=self.on_refresh_info).pack(side="left")
         ttk.Button(btns, text="从 profile 读取 UDID…",
                    command=self.on_read_udid).pack(side="left", padx=8)
-        ttk.Label(f, text="签名用的 UDID 不在蓝牙协议里，从调试 profile（.p7b）或已签名的 HAP 里读",
+        ttk.Label(f, text="签名 UDID 由「序列号 + 蓝牙地址」算出来；也可以从 profile 读出来核对",
                   foreground="#777").grid(row=len(rows) + 1, column=1, sticky="w")
 
     def _tab_apps(self):
@@ -621,6 +621,9 @@ class App:
                 self.apps_tree.delete(row)
             for pkg, ver, name in apps:
                 self.apps_tree.insert("", "end", values=(pkg, ver, name))
+        computed = res.get("udid")
+        if computed:
+            self.info_vars["udid"].set(computed)
 
     def _apply_alarms(self, res):
         for row in self.alarms_tree.get_children():

@@ -1,13 +1,37 @@
-"""Read the signing UDID out of a HarmonyOS debug profile.
+"""Work out the signing UDID of a watch.
 
-The watch's UDID is what the debug profile whitelists, and it is not exposed over
-the BLE protocol we speak - the reliable source is the profile itself (a .p7b,
-or the copy embedded in a signed HAP). This pulls the JSON out and returns the
-fields that matter when signing.
+The UDID is what a HarmonyOS debug profile whitelists. Two independent ways to
+get it:
+
+1. compute() derives it from data the watch already gives us:
+       UDID = SHA256( serial_upper + bleMac_without_colons_upper )
+   Verified bit-exactly on two different watches (Solo-B19S and Solo-B19T).
+   Note it uses the *Bluetooth* address, which is not the same as the MAC the
+   watch reports in ProductInfo - on both samples several bits differed.
+
+2. from_file() reads it out of a profile (.p7b) or an already signed HAP, which
+   is the value the signature was actually made against. Useful for checking
+   that a package really is bound to this watch.
 """
 
+import hashlib
 import json
 import sys
+
+
+def compute(serial: str, ble_mac: str):
+    """UDID from serial + Bluetooth address, or None when they are unusable."""
+    if not serial or not ble_mac:
+        return None
+    sn = serial.strip().upper()
+    mac = ble_mac.replace(":", "").replace("-", "").replace(" ", "").upper()
+    if len(mac) != 12 or not sn:
+        return None
+    try:
+        int(mac, 16)
+    except ValueError:
+        return None
+    return hashlib.sha256((sn + mac).encode()).hexdigest().upper()
 
 
 def extract_profile(raw: bytes):
