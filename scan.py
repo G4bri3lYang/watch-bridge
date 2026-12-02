@@ -57,8 +57,8 @@ async def gatt(address):
             for ch in svc.characteristics:
                 props = ",".join(ch.properties)
                 print(f"    char {ch.uuid}  [{props}]  handle=0x{ch.handle:04X}")
-            for d in svc.descriptors:
-                print(f"    desc {d.uuid}  handle=0x{d.handle:04X}")
+                for d in getattr(ch, "descriptors", []) or []:
+                    print(f"      desc {d.uuid}  handle=0x{d.handle:04X}")
         print("\n(只读浏览，没有写入任何特征值)")
 
 
