@@ -338,10 +338,11 @@ class App:
         if self.busy:
             return
         self.set_busy(True, "扫描中（12 秒）...")
-        self.log("扫描 0xFE86 服务的手表 ...")
+        known = self.addr_var.get().strip() or None
+        self.log(f"扫描 ...（优先认 {known}）" if known else "扫描 ...")
 
         async def job():
-            return await find_watch()
+            return await find_watch(12.0, prefer=known)
 
         self.bridge.submit(job(), then="scanned")
 

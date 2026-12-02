@@ -26,14 +26,22 @@ import pair
 # Set WATCH_ADDRESS to pin one device; otherwise the first 0xFE86 advertiser wins.
 TARGET = os.environ.get("WATCH_ADDRESS", "").upper()
 HUAWEI_SERVICE = "0000fe86-0000-1000-8000-00805f9b34fb"
+# 手表在有些状态下的广播包里既没有服务 UUID 也没有名字，只能靠地址认
+NAME_HINTS = ("solo-b19", "slo-b19", "watch fit", "huawei watch", "fit 3")
 
 
 def stamp():
     return time.strftime("%H:%M:%S")
 
 
-async def find_watch(seconds=12.0):
-    """One scan window. Returns the address to use, or None."""
+async def find_watch(seconds=12.0, prefer=None):
+    """One scan window. Returns the address to use, or None.
+
+    `prefer` is an address the caller already knows (the GUI keeps it in the
+    input box). It is matched first, because the watch does not always put the
+    0xFE86 service UUID or its name in the advertisement - only the address is
+    stable.
+    """
     seen = {}
 
     def cb(dev, adv):
@@ -46,10 +54,12 @@ async def find_watch(seconds=12.0):
         print(f"[{stamp()}] scanner error: {type(e).__name__}: {e}", flush=True)
         return None
 
-    if TARGET and TARGET in seen:
-        adv = seen[TARGET][1]
-        print(f"[{stamp()}] target visible, rssi={adv.rssi}", flush=True)
-        return seen[TARGET][0].address
+    wanted = [a.upper() for a in (prefer, TARGET) if a]
+    for addr in wanted:
+        if addr in seen:
+            adv = seen[addr][1]
+            print(f"[{stamp()}] {addr} visible, rssi={adv.rssi}", flush=True)
+            return seen[addr][0].address
 
     for addr, (dev, adv) in seen.items():
         uuids = [u.lower() for u in (adv.service_uuids or [])]
@@ -57,7 +67,19 @@ async def find_watch(seconds=12.0):
             print(f"[{stamp()}] found a 0xFE86 device at {addr}, rssi={adv.rssi}", flush=True)
             return addr
 
+    for addr, (dev, adv) in seen.items():
+        name = (dev.name or adv.local_name or "").lower()
+        if name and any(h in name for h in NAME_HINTS):
+            print(f"[{stamp()}] found by name {name!r} at {addr}, rssi={adv.rssi}", flush=True)
+            return addr
+
     print(f"[{stamp()}] not visible ({len(seen)} devices around)", flush=True)
+    rows = sorted(seen.values(), key=lambda x: x[1].rssi or -999, reverse=True)[:6]
+    for dev, adv in rows:
+        name = dev.name or adv.local_name or ""
+        uuids = ",".join(u.split("-")[0] for u in (adv.service_uuids or [])[:3])
+        print(f"      {adv.rssi if adv.rssi is not None else 0:>5} dBm  "
+              f"{dev.address}  {name!r} {uuids}", flush=True)
     return None
 
 
