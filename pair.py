@@ -891,6 +891,37 @@ class Pairer:
                 t1=num, t2=0, out_name=f"gps-{num}.bin") or ok
         return ok
 
+    async def step_uninstall(self, client, package):
+        """0x2A/0x01 AppDelete - remove an installed app.
+
+        The request itself carries packageName only; the outcome comes back on
+        0x2A/0x02 as 104 (started) / 105 (uninstalled) / 106 (failed).
+        """
+        self.log(f"\n=== uninstall {package} ===")
+        inner = tlv_build([(0x01, b"\x01"), (0x02, package.encode("utf-8"))])
+        await self._send(client, build_frame(0x2A, 0x01, self._encrypt_inner(inner)),
+                         "AppDelete")
+        ack = await self._wait(0x2A, 0x01, 10.0)
+        self.log("  delete ack: " + ("replied" if ack else "no reply (may still proceed)"))
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            frame = await self._wait(0x2A, 0x02, 20.0)
+            if frame is None:
+                self.log("  no status yet, still waiting")
+                continue
+            items = dict(tlv_parse(self._decrypt_body(self._body(frame))))
+            status = int.from_bytes(items.get(0x01, b"\x00"), "big")
+            pkg = (items.get(0x02) or b"").decode("utf-8", "replace").strip("\x00")
+            self.log(f"  0x2A/02 status={status} pkg={pkg!r}")
+            if status == 105:
+                self.log("  uninstalled")
+                return True
+            if status == 106:
+                self.log("  uninstall failed on the watch")
+                return False
+        self.log("  gave up waiting for the uninstall status")
+        return False
+
     async def step_app_list(self, client):
         """0x2A/0x03 AppNames - what is actually installed on the watch."""
         self.log("\n=== installed apps (0x2A/0x03) ===")

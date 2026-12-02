@@ -21,6 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import device
 import analysis
+import udid
 from autoinstall import find_watch
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -209,15 +210,21 @@ class App:
         self.nb.add(f, text="设备信息")
         self.info_vars = {}
         rows = [("battery", "电量"), ("model", "型号"), ("firmware", "固件"),
-                ("serial", "序列号"), ("mac", "蓝牙 MAC"), ("finger", "设备指纹")]
+                ("serial", "序列号"), ("mac", "蓝牙 MAC"), ("finger", "设备指纹"),
+                ("udid", "签名 UDID")]
         for i, (key, label) in enumerate(rows):
             ttk.Label(f, text=label, width=10).grid(row=i, column=0, sticky="w", pady=4)
             var = tk.StringVar(value="-")
             ttk.Label(f, textvariable=var, font=("Consolas", 10)).grid(
                 row=i, column=1, sticky="w")
             self.info_vars[key] = var
-        ttk.Button(f, text="刷新", command=self.on_refresh_info).grid(
-            row=len(rows), column=1, sticky="w", pady=10)
+        btns = ttk.Frame(f)
+        btns.grid(row=len(rows), column=1, sticky="w", pady=10)
+        ttk.Button(btns, text="刷新", command=self.on_refresh_info).pack(side="left")
+        ttk.Button(btns, text="从 profile 读取 UDID…",
+                   command=self.on_read_udid).pack(side="left", padx=8)
+        ttk.Label(f, text="签名用的 UDID 不在蓝牙协议里，从调试 profile（.p7b）或已签名的 HAP 里读",
+                  foreground="#777").grid(row=len(rows) + 1, column=1, sticky="w")
 
     def _tab_apps(self):
         f = ttk.Frame(self.nb, padding=10)
@@ -231,6 +238,7 @@ class App:
         row = ttk.Frame(f)
         row.pack(fill="x", pady=8)
         ttk.Button(row, text="安装已签名 HAP...", command=self.on_install).pack(side="left")
+        ttk.Button(row, text="卸载选中应用", command=self.on_uninstall).pack(side="left", padx=6)
         ttk.Button(row, text="刷新列表", command=self.on_refresh_info).pack(side="left", padx=6)
         ttk.Label(row, text="签名请自行完成，本工具只负责传和装",
                   foreground="#777").pack(side="left", padx=10)
@@ -428,7 +436,8 @@ class App:
         if not self.need_session():
             return
         path = filedialog.askopenfilename(
-            title="选择已签名的 HAP", filetypes=[("HarmonyOS 包", "*.hap"), ("所有文件", "*.*")])
+            title="选择已签名的 HAP",
+            filetypes=[("HarmonyOS 包", "*.hap"), ("所有文件", "*.*")])
         if not path:
             return
         self.set_busy(True, f"安装 {os.path.basename(path)} ...")
@@ -440,6 +449,44 @@ class App:
             return {"ok": ok, "apps": apps}
 
         self.bridge.submit(job(), then="installed")
+
+    def on_uninstall(self):
+        if not self.need_session():
+            return
+        sel = self.apps_tree.selection()
+        if not sel:
+            messagebox.showwarning("先选一个应用", "在列表里点一行，再点卸载。")
+            return
+        pkg = self.apps_tree.item(sel[0], "values")[0]
+        if not messagebox.askokcancel("卸载", f"从手表上卸载\n\n{pkg}\n\n继续？"):
+            return
+        self.set_busy(True, f"卸载 {pkg} ...")
+        self.log(f"\n=== 卸载 {pkg}")
+
+        async def job():
+            ok = await self.session.uninstall(pkg)
+            return {"ok": ok, "apps": self.session.apps}
+
+        self.bridge.submit(job(), then="uninstalled")
+
+    def on_read_udid(self):
+        path = filedialog.askopenfilename(
+            title="选择调试 profile 或已签名的 HAP",
+            filetypes=[("profile / HAP", "*.p7b *.hap *.pem"),
+                       ("所有文件", "*.*")])
+        if not path:
+            return
+        prof = udid.from_file(path)
+        if not prof:
+            messagebox.showwarning("没读到", "这个文件里没有 profile 内容。")
+            return
+        ids = prof.get("udids") or []
+        self.log("\n" + udid.describe(path))
+        if not ids:
+            self.info_vars["udid"].set("（profile 无设备白名单）")
+            return
+        shown = ids[0] if len(ids) == 1 else f"{ids[0]}  …共 {len(ids)} 个"
+        self.info_vars["udid"].set(shown)
 
     def on_download(self):
         if not self.need_session():
@@ -540,6 +587,10 @@ class App:
             self._apply_refresh({"apps": payload["apps"]})
             self.set_busy(False, "安装成功" if payload["ok"] else "安装失败")
             messagebox.showinfo("安装", "装好了。" if payload["ok"] else "手表拒绝了安装，看日志。")
+        elif kind == "uninstalled":
+            self._apply_refresh({"apps": payload["apps"]})
+            self.set_busy(False, "已卸载" if payload["ok"] else "卸载失败")
+            messagebox.showinfo("卸载", "卸载完成。" if payload["ok"] else "手表没确认卸载，看日志。")
         elif kind == "downloaded":
             files = payload or []
             self._show_reports(files)

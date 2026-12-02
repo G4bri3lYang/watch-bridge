@@ -168,6 +168,22 @@ class WatchSession:
         ok = await self.p.step_install(None, hap_path)
         return ok
 
+    async def uninstall(self, package):
+        """Remove an installed app; returns True when the watch reports 105."""
+        ok = await self.p.step_uninstall(None, package)
+        self.apps = await self.p.step_app_list(None)
+        return ok
+
+    async def device_identifiers(self):
+        """Everything the watch will tell us about itself (for the info panel)."""
+        return {
+            "serial": (self.info.get("product") or {}).get(9),
+            "model": (self.info.get("product") or {}).get(10),
+            "firmware": (self.info.get("product") or {}).get(7),
+            "mac": (self.info.get("product") or {}).get(34),
+            "os": (self.info.get("product") or {}).get(38),
+        }
+
     async def download(self, kind, days=7, outdir=None):
         """kind: health / debug / gps / sleepstate / sleepdata / rri / all2c.
 
