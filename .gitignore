@@ -1,0 +1,49 @@
+# 运行时产物
+logs/
+downloads/
+*.log
+pair-log-*.txt
+
+# 每台设备自己的东西
+watch-key.txt
+watch-session-key.txt
+probe-identity.txt
+account.txt
+app-config.json
+
+# Python
+__pycache__/
+*.pyc
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# 开发草稿（不属于工具本体）
+_probe.py
+_probe2.py
+analyze_pin.py
+analyze_sleep.py
+app_livetest.py
+bt_reset.py
+classic_address.py
+classic_probe.py
+find_watch.py
+hunt.py
+hunt2.py
+pair_link.py
+selftest.py
+sniff.py
+test_notify.py
+visibility.py
+收尾结论.md
+
+# 编辑器
+.vscode/
+.idea/
+
+# 内部进度记录与测试包
+0x28安装进展.md
+probe-log-*.txt
+*.hap
