@@ -47,3 +47,5 @@ visibility.py
 0x28安装进展.md
 probe-log-*.txt
 *.hap
+captures/
+bugreport*.zip
