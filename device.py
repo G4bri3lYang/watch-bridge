@@ -67,8 +67,13 @@ class WatchSession:
 
     # -- lifecycle ---------------------------------------------------------
 
-    async def open(self, full_pair=False):
-        """Connect and bring the session up to the point where queries work."""
+    async def open(self, full_pair=False, skip_account=True):
+        """Connect and bring the session up to the point where queries work.
+
+        skip_account defaults to True: the watches tested do not need the 0x1A
+        Huawei-account handshake for anything this tool does.
+        """
+        self.p.skip_account = skip_account
         self._log_line(f"connecting to {self.address} ...")
         link = self.p._make_link()
         await link.__aenter__()
@@ -118,7 +123,8 @@ class WatchSession:
         self.p.secret = secret
 
         await self.p.step_caps(None)
-        await self.p.step_account(None)
+        if not skip_account:
+            await self.p.step_account(None)
         await self.p.step_agreements(None)
         await self.p.step_session_init(None)
         self.connected = True

@@ -215,6 +215,10 @@ class Pairer:
         self.on_progress = None
         self.download_dir = None
         self.last_files = []
+        # 0x1A account handshake is off by default: verified on hardware that
+        # connecting, reading and installing all work without it, so the tool
+        # needs no Huawei account at all. --with-account re-enables it.
+        self.skip_account = True
 
     # -- plumbing ----------------------------------------------------------
 
@@ -363,7 +367,8 @@ class Pairer:
                     f.write(secret.hex().upper() + "\n")
                 self.secret = secret
                 await self.step_caps(client)
-                await self.step_account(client)
+                if not self.skip_account:
+                    await self.step_account(client)
                 await self.step_agreements(client)
                 await self.step_session_init(client)
                 if self.download:
@@ -430,7 +435,8 @@ class Pairer:
             self.log("\nPAIRING COMPLETE.")
             self.secret = secret
             await self.step_caps(client)
-            await self.step_account(client)
+            if not self.skip_account:
+                await self.step_account(client)
             await self.step_agreements(client)
             await self.step_session_init(client)
             if self.download:
@@ -1728,6 +1734,9 @@ def main():
                     help="how far back to ask for sleep/RRI files (default 7)")
     ap.add_argument("--rfcomm", action="store_true",
                     help="use classic Bluetooth RFCOMM instead of BLE")
+    ap.add_argument("--with-account", action="store_true",
+                    help="send the 0x1A Huawei-account handshake (not needed on "
+                         "the watches tested so far; uses account.txt)")
     ap.add_argument("--reconnect", action="store_true",
                     help="reuse watch-key.txt: bind only, no pincode, no pairing dialog")
     args = ap.parse_args()
@@ -1735,11 +1744,12 @@ def main():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             f"pair-log-{stamp}.txt")
+    pairer = Pairer(args.address, args.stop_after, log_path,
+                    args.reconnect, args.install, args.rfcomm,
+                    args.info_name, args.apps, args.download, args.days)
+    pairer.skip_account = not args.with_account
     try:
-        raise SystemExit(asyncio.run(
-            Pairer(args.address, args.stop_after, log_path,
-                   args.reconnect, args.install, args.rfcomm,
-                   args.info_name, args.apps, args.download, args.days).run()))
+        raise SystemExit(asyncio.run(pairer.run()))
     except KeyboardInterrupt:
         print("\ninterrupted")
 
