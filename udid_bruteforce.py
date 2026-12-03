@@ -1,30 +1,32 @@
-"""Brute-force the serial+MAC -> UDID formula on the first watch.
+"""Brute-force the serial+MAC -> UDID formula.
 
-A community hint says the UDID is computed from SN and MAC. The earlier
-derivation script only used the MAC the watch reports in ProductInfo; the actual
-BLE address differs in the second byte (C4:16.. vs C4:17..), so the input space
-was incomplete.
-
-This tries every combination of:
-    serial forms  x  MAC forms  x  order  x  separator  x  hash
-against watch A, and prints anything that reproduces its UDID. Matching one
-watch is not proof (a single sample always has false positives), but a hit gives
-a candidate to check against watch B.
+The search space that matters: the MAC the adapter sees and the one ProductInfo
+reports differ by a few bits, so both have to be tried. The samples are personal
+device identifiers, so they live in samples.local.json (gitignored); copy
+samples.example.json and fill both watches in.
 
     python udid_bruteforce.py
+
+This is what found the answer: SHA256(sn_upper + bleMac_without_colons_upper).
+Only the BLE address matched - the ProductInfo MAC never did.
 """
 
 import hashlib
 import itertools
+import json
+from pathlib import Path
 
-UDID_A = "0000000000000000000000000000000000000000000000000000000000000000"
-SN_A = "0000000000000000"
-BLE_A = "AA:BB:CC:DD:EE:FF"       # what the adapter sees
-PID_A = "AA:BB:CC:DD:EE:FF"       # what ProductInfo reports
 
-UDID_B = "0000000000000000000000000000000000000000000000000000000000000000"
-SN_B = "0000000000000000"
-PID_B = "11:22:33:44:55:66"
+def load_samples():
+    path = Path(__file__).with_name("samples.local.json")
+    if not path.exists():
+        raise SystemExit(
+            "需要 samples.local.json —— 复制 samples.example.json 并填入两台表的\n"
+            "(序列号, 蓝牙地址, UDID)。这些是设备标识，仓库里不保存。")
+    rows = (json.loads(path.read_text(encoding="utf-8")).get("watches") or [])
+    if len(rows) < 2:
+        raise SystemExit("samples.local.json 里至少要两台表")
+    return rows
 
 
 def serial_forms(sn):
@@ -38,7 +40,7 @@ def serial_forms(sn):
 
 def mac_forms(mac):
     raw = bytes.fromhex(mac.replace(":", ""))
-    out = {
+    return {
         "mac:orig": mac.encode(),
         "mac:lower": mac.lower().encode(),
         "mac:nocolon_up": mac.replace(":", "").encode(),
@@ -49,7 +51,6 @@ def mac_forms(mac):
         "mac:str_rev": mac[::-1].encode(),
         "mac:raw_nul": raw + b"\x00",
     }
-    return out
 
 
 def hashes(data):
@@ -66,10 +67,10 @@ def hashes(data):
 SEPS = [b"", b":", b"-", b"_", b"|", b" ", b"\x00", b"+"]
 
 
-def search(sn, macs, udid, label):
-    sf, hits = serial_forms(sn), []
+def search(sample):
+    sf, hits = serial_forms(sample["sn"]), []
     total = 0
-    for macname, mac in macs.items():
+    for macname, mac in (("ble", sample["mac"]),):
         mf = mac_forms(mac)
         for (snk, snv), (mk, mv) in itertools.product(sf.items(), mf.items()):
             for order in ("sn+mac", "mac+sn"):
@@ -77,18 +78,16 @@ def search(sn, macs, udid, label):
                     data = snv + sep + mv if order == "sn+mac" else mv + sep + snv
                     total += 1
                     for algo, value in hashes(data).items():
-                        if value.upper() == udid.upper():
-                            hits.append((f"{algo} {order} {snk} {mk} sep={sep!r}",
-                                         data.hex()))
-    print(f"[{label}] {total} combinations, {len(hits)} hit(s)")
-    for name, data in hits:
+                        if value.upper() == sample["udid"].upper():
+                            hits.append(f"{algo} {order} {snk} {mk} sep={sep!r}")
+    print(f"[{sample.get('label', 'watch')}] {total} combinations, {len(hits)} hit(s)")
+    for name in hits:
         print(f"   MATCH {name}")
-        print(f"         input hex = {data}")
 
 
 def main():
-    search(SN_A, {"ble": BLE_A, "pid": PID_A}, UDID_A, "watch A")
-    search(SN_B, {"pid": PID_B}, UDID_B, "watch B (product MAC only)")
+    for sample in load_samples():
+        search(sample)
 
 
 if __name__ == "__main__":

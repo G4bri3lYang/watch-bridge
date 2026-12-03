@@ -1,0 +1,23 @@
+{
+  "_comment": "复制成 samples.local.json 并填入两台真实手表的标识，udid_derive.py / udid_bruteforce.py 会读它。这个文件本身不要提交。",
+  "watches": [
+    {
+      "label": "watch A",
+      "sn": "填序列号",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "model": "Solo-B19S",
+      "product": "SLO-B19",
+      "hichain": "可选，HiChain 设备 ID",
+      "udid": "填 64 位十六进制 UDID"
+    },
+    {
+      "label": "watch B",
+      "sn": "填序列号",
+      "mac": "11:22:33:44:55:66",
+      "model": "Solo-B19T",
+      "product": "SLO-B19",
+      "hichain": null,
+      "udid": "填 64 位十六进制 UDID"
+    }
+  ]
+}

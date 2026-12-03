@@ -1,46 +1,47 @@
 """Try to derive the watch UDID from data we can read.
 
-Two samples are known, so a candidate only counts if it reproduces BOTH. That
+Two samples are needed, so a candidate only counts if it reproduces BOTH. That
 rules out the accidental single-sample coincidences that made the earlier one-off
 attempts useless.
 
-Known:
-    A  Solo-B19S  SN 0000000000000000  MAC AA:BB:CC:DD:EE:FF
-       hiChain 0000000000000000000000000000000000000000000000000000000000000000
-       UDID   0000000000000000000000000000000000000000000000000000000000000000
-    B  Solo-B19T  SN 0000000000000000  MAC 11:22:33:44:55:66
-       hiChain (unknown)
-       UDID   0000000000000000000000000000000000000000000000000000000000000000
+The samples are personal device identifiers, so they are not in the repository.
+Copy samples.example.json to samples.local.json and fill in both watches:
+
+    sn      序列号
+    mac     蓝牙地址（适配器看到的那个，不是 ProductInfo 里报的）
+    udid    64 位十六进制 UDID
+    hichain 可选
 
     python udid_derive.py
+
+Result for the two watches we had: no scheme matched both, i.e. the UDID is not a
+hash of the readable fields. (It turned out to be SHA256(sn + bleMac), which
+udid.compute() implements.)
 """
 
 import hashlib
 import hmac
 import itertools
+import json
+from pathlib import Path
 
-A = {
-    "sn": "0000000000000000",
-    "mac": "AA:BB:CC:DD:EE:FF",
-    "model": "Solo-B19S",
-    "product": "SLO-B19",
-    "hichain": "0000000000000000000000000000000000000000000000000000000000000000",
-    "udid": "0000000000000000000000000000000000000000000000000000000000000000",
-}
-B = {
-    "sn": "0000000000000000",
-    "mac": "11:22:33:44:55:66",
-    "model": "Solo-B19T",
-    "product": "SLO-B19",
-    "hichain": None,
-    "udid": "0000000000000000000000000000000000000000000000000000000000000000",
-}
+
+def load_samples():
+    path = Path(__file__).with_name("samples.local.json")
+    if not path.exists():
+        raise SystemExit(
+            "需要 samples.local.json —— 复制 samples.example.json 并填入两台表的\n"
+            "(序列号, 蓝牙地址, UDID)。这些是设备标识，仓库里不保存。")
+    rows = (json.loads(path.read_text(encoding="utf-8")).get("watches") or [])
+    if len(rows) < 2:
+        raise SystemExit("samples.local.json 里至少要两台表")
+    return rows[0], rows[1]
+
+
+A, B = load_samples()
 
 # the hard-coded key the pincode step uses, in case the UDID is keyed the same way
-DIGEST_SECRET = bytes([
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-])
+DIGEST_SECRET = bytes(16)
 
 
 def forms(sample):
@@ -87,23 +88,17 @@ def main():
     print(f"testing {len(common)} field forms, singles and pairs")
 
     candidates = {}
-
-    # singles
     for k in common:
         for label, value in try_hashes(k, fa[k]):
-            candidates[f"{label}"] = (value, None)
+            candidates[label] = (value, None)
 
-    # pairs (only combos that exist for both samples)
     for k1, k2 in itertools.permutations(common, 2):
         for sep in (b"", b"_", b"-", b":", b"|", b"\x00"):
-            data_a = fa[k1] + sep + fa[k2]
-            data_b = fb[k1] + sep + fb[k2]
-            for label, value_a in try_hashes(f"{k1}+{sep!r}+{k2}", data_a):
-                data_b2 = fb[k1] + sep + fb[k2]
-                for _, value_b in try_hashes(f"{k1}+{sep!r}+{k2}", data_b2):
-                    candidates.setdefault(label, (value_a, None))
-                    if label in candidates:
-                        candidates[label] = (value_a, value_b)
+            for label, value_a in try_hashes(f"{k1}+{sep!r}+{k2}",
+                                             fa[k1] + sep + fa[k2]):
+                for _, value_b in try_hashes(f"{k1}+{sep!r}+{k2}",
+                                             fb[k1] + sep + fb[k2]):
+                    candidates[label] = (value_a, value_b)
                     break
 
     hits = [k for k, (va, vb) in candidates.items()
@@ -113,10 +108,6 @@ def main():
         print("MATCH:", *hits, sep="\n  ")
     else:
         print("no scheme reproduces both samples")
-        near = [k for k, (va, vb) in candidates.items()
-                if vb is not None and (va == A["udid"] or vb == B["udid"])]
-        if near:
-            print("but these matched one sample only (coincidence, ignore):", near[:5])
 
 
 if __name__ == "__main__":

@@ -49,3 +49,4 @@ probe-log-*.txt
 *.hap
 captures/
 bugreport*.zip
+samples.local.json
