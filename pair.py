@@ -1358,13 +1358,13 @@ class Pairer:
 
         # 0x1A/0x05 SendExtendedAccountToDevice: tag 0x03 = "different-account pairing optimization"
         inner = [(0x01, account.encode("ascii") if account else b"\x00")]
+        if account:
+            self.log("  !! the watch compares this with the account it already knows.")
+            self.log("     If it does not match, the watch asks \"delete data\" and waits for")
+            self.log("     the user to confirm. Only send an account this watch already has.")
         if getattr(self, "has_diff_account_opt", False):
             inner.append((0x03, b"\x01"))
             self.log("  including the different-account optimization flag")
-        elif account:
-            self.log("  !! this watch has no 0xAC support: sending an account it does not")
-            self.log("     know may be treated as a different account (the watch warns that")
-            self.log("     pairing deletes data on some models) - leaving it out is safer")
         await self._send(client, build_frame(0x1A, 0x05, self._encrypt_inner(tlv_build(inner))),
                          "SendExtendedAccount")
         reply = await self._wait(0x1A, 0x05, 10.0)
