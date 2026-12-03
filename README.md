@@ -250,6 +250,16 @@ python pair.py --address AA:BB:CC:DD:EE:FF --reconnect --install app.hap
 确实要发的时候（`--with-account`），必须填**这台表已经认识的那个账号**，
 随便填一个会直接触发删除提示。
 
+界面上：顶栏有「华为 ID」输入框，**留空即不下发**；旁边的「从 cookie 提取…」
+可以从粘贴进来的 `x-hd-grey` 里自动抠出 `agcTeamId`。取法：
+
+1. 浏览器登录 AGC 控制台
+   `https://developer.huawei.com/consumer/cn/service/josp/agc/index.html#/`
+2. F12 → Application → Cookies → 选上面那个地址
+3. 找到 `x-hd-grey`，复制它的 Value，粘进工具点「提取」
+
+也可以直接填纯数字，或整段 `Cookie:` 头一并粘贴——都会解析。
+
 账号值的来源（手机端怎么取的）：在 WebView 里登录 `developer.huawei.com`，
 再从 `x-hd-grey` cookie 里正则提出 `agcTeamId`——是**开发者团队 ID**，
 不是普通华为账号 ID。本工具早期发过这个值，和自己用腕连时手表记下的一致，

@@ -69,12 +69,17 @@ class WatchSession:
 
     # -- lifecycle ---------------------------------------------------------
 
-    async def open(self, full_pair=False, skip_account=True):
+    async def open(self, full_pair=False, skip_account=True, account=None):
         """Connect and bring the session up to the point where queries work.
 
         skip_account defaults to True: the watches tested do not need the 0x1A
-        Huawei-account handshake for anything this tool does.
+        Huawei-account handshake for anything this tool does. Pass `account` to
+        send it anyway - but only a value the watch already knows, because the
+        watch asks "delete data" when it does not recognise the account.
         """
+        if account is not None:
+            self.p.account_override = account
+            skip_account = not account.strip()
         self.p.skip_account = skip_account
         self._log_line(f"connecting to {self.address} ...")
         link = self.p._make_link()

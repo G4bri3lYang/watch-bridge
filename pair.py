@@ -1304,6 +1304,9 @@ class Pairer:
         return None
 
     def _account(self):
+        override = getattr(self, "account_override", None)
+        if override is not None:
+            return override.strip()
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "account.txt")
         if not os.path.exists(path):
             return ""

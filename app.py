@@ -14,10 +14,12 @@ import asyncio
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from urllib.parse import unquote
 
 import device
 import analysis
@@ -69,6 +71,25 @@ class Bridge:
         self.events.put(("log", msg))
 
 
+def parse_hwid(raw):
+    """Pull the AGC team id out of a pasted cookie value or a bare number.
+
+    The phone app reads the x-hd-grey cookie on developer.huawei.com, URL-decodes
+    it, and matches agcTeamId-(\\d+). Users paste whatever they copied, so accept
+    the whole cookie header as well.
+    """
+    if not raw:
+        return ""
+    text = unquote(raw)
+    m = re.search(r"agcTeamId-(\d+)", text)
+    if m:
+        return m.group(1)
+    bare = text.strip()
+    if re.fullmatch(r"\d{5,20}", bare):
+        return bare
+    return ""
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -117,6 +138,10 @@ class App:
         self.btn_disconnect = ttk.Button(top, text="断开", command=self.on_disconnect,
                                          state="disabled")
         self.btn_disconnect.pack(side="left", padx=4)
+        ttk.Label(top, text="华为 ID").pack(side="left", padx=(12, 0))
+        self.hwid_var = tk.StringVar(value=self.cfg.get("huawei_id", ""))
+        ttk.Entry(top, textvariable=self.hwid_var, width=19).pack(side="left", padx=4)
+        ttk.Button(top, text="从 cookie 提取…", command=self.on_extract_hwid).pack(side="left")
         self.state_var = tk.StringVar(value="未连接")
         ttk.Label(top, textvariable=self.state_var, foreground="#777").pack(side="right")
 
@@ -183,6 +208,19 @@ class App:
                   "不要给手表做 Windows 级配对。", "warn"),
             ("h2", "扫描不到"),
             ("p", "手表没在广播。回到第 ① 步。"),
+            ("h2", "手表停在「配对设备」界面"),
+            ("p", "这个状态下手表只开放三个标准服务，协议通道 FE86 根本不出现，"
+                  "窗口会报 characteristic not found。让手机重新连一下手表，"
+                  "或者等配对界面自己超时退出。", "warn"),
+            ("h1", "华为 ID（一般不用填）"),
+            ("p", "顶栏的「华为 ID」留空就行——留空时工具不下发账号，手表按"
+                  "「未知账号」处理，从不会弹提示。"),
+            ("p", "要填就必须填**这台表已经认识的那个账号**（通常是你以前用"
+                  "腕连连它时手表记下的那个）。填错了，配对时手表会弹「删除数据」"
+                  "等你确认。实测：发一个对不上的值确实会弹，点取消数据不受影响。", "warn"),
+            ("p", "不知道是哪个：点顶栏「从 cookie 提取…」，按窗口里的四步操作"
+                  "（浏览器登录 AGC 控制台 → F12 → Application → Cookies → "
+                  "复制 x-hd-grey 的 Value → 粘进来），工具会自动抠出 agcTeamId。"),
             ("h2", "装上了但打不开"),
             ("p", "「装进手表」和「应用能跑」是两回事。后者取决于包本身"
                   "（API 版本、模块结构），跟这个工具无关。"),
@@ -389,12 +427,16 @@ class App:
         self._start_session(addr, full_pair=True)
 
     def _start_session(self, addr, full_pair):
+        account = self.hwid_var.get().strip()
+        self.cfg["huawei_id"] = account
+        self._save_cfg()
+
         async def job():
             if self.session is not None:
                 await self.session.close()
             s = device.WatchSession(addr, log=self.bridge.emit,
                                     progress=lambda f: self.events.put(("progress", f)))
-            await s.open(full_pair=full_pair)
+            await s.open(full_pair=full_pair, account=account)
             self.session = s
             return await s.refresh()
 
@@ -409,6 +451,42 @@ class App:
             await self.session.close()
 
         self.bridge.submit(job(), then="disconnected")
+
+    def on_extract_hwid(self):
+        """Pull the AGC team id out of a pasted x-hd-grey cookie."""
+        win = tk.Toplevel(self.root)
+        win.title("从 cookie 提取华为 ID")
+        win.transient(self.root)
+        win.geometry("640x440")
+        ttk.Label(win, justify="left", text=(
+            "1. 浏览器打开并登录 AGC 控制台：\n"
+            "   https://developer.huawei.com/consumer/cn/service/josp/agc/index.html#/\n"
+            "2. 按 F12 → Application（应用）→ Cookies → 选上面那个地址\n"
+            "3. 找到名为 x-hd-grey 的那一行，复制它的 Value\n"
+            "4. 粘到下面点「提取」\n\n"
+            "整段 Cookie 头也可以，直接填纯数字 ID 也可以。"
+        )).pack(anchor="w", padx=10, pady=(10, 6))
+        txt = tk.Text(win, height=9, wrap="char", font=("Consolas", 9))
+        txt.pack(fill="both", expand=True, padx=10)
+        result = tk.StringVar(value="")
+        ttk.Label(win, textvariable=result, foreground="#2a6a2a").pack(
+            anchor="w", padx=10, pady=6)
+
+        def do():
+            found = parse_hwid(txt.get("1.0", "end"))
+            if not found:
+                result.set("没找到 agcTeamId —— 确认粘的是 x-hd-grey 的 Value")
+                return
+            self.hwid_var.set(found)
+            self.cfg["huawei_id"] = found
+            self._save_cfg()
+            result.set(f"提取到 {found}，已填入华为 ID")
+            self.log(f"\n=== 从 cookie 提取到华为 ID: {found}")
+
+        row = ttk.Frame(win)
+        row.pack(pady=(0, 10))
+        ttk.Button(row, text="提取", command=do).pack(side="left")
+        ttk.Button(row, text="关闭", command=win.destroy).pack(side="left", padx=8)
 
     def on_refresh_info(self):
         if not self.need_session():
