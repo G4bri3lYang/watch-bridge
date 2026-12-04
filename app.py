@@ -18,6 +18,7 @@ import re
 import sys
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import filedialog, messagebox, ttk
 from urllib.parse import unquote
 
@@ -69,6 +70,10 @@ class Bridge:
 
     def emit(self, msg):
         self.events.put(("log", msg))
+
+
+AGC_CONSOLE = ("https://developer.huawei.com/consumer/cn/service/josp/"
+               "agc/index.html#/")
 
 
 def parse_hwid(raw):
@@ -457,15 +462,23 @@ class App:
         win = tk.Toplevel(self.root)
         win.title("从 cookie 提取华为 ID")
         win.transient(self.root)
-        win.geometry("640x440")
-        ttk.Label(win, justify="left", text=(
-            "1. 浏览器打开并登录 AGC 控制台：\n"
-            "   https://developer.huawei.com/consumer/cn/service/josp/agc/index.html#/\n"
-            "2. 按 F12 → Application（应用）→ Cookies → 选上面那个地址\n"
-            "3. 找到名为 x-hd-grey 的那一行，复制它的 Value\n"
-            "4. 粘到下面点「提取」\n\n"
-            "整段 Cookie 头也可以，直接填纯数字 ID 也可以。"
-        )).pack(anchor="w", padx=10, pady=(10, 6))
+        win.minsize(620, 460)          # let it grow to fit the buttons
+
+        # A label cannot be selected, and this text contains a URL people need to
+        # copy, so use a read-only Text widget instead.
+        steps = tk.Text(win, height=7, wrap="word", relief="flat", cursor="arrow",
+                        font=("Microsoft YaHei UI", 9), padx=8, pady=6,
+                        background=win.cget("background"))
+        steps.insert("1.0",
+                     "1. 打开并登录 AGC 控制台（点下面的按钮，或复制这个地址）：\n"
+                     f"   {AGC_CONSOLE}\n"
+                     "2. 按 F12 → Application（应用）→ Cookies → 选上面那个地址\n"
+                     "3. 找到名为 x-hd-grey 的那一行，复制它的 Value\n"
+                     "4. 粘到下面点「提取」\n\n"
+                     "整段 Cookie 头也可以，直接填纯数字 ID 也可以。")
+        steps.configure(state="disabled")
+        steps.pack(fill="x", padx=10, pady=(10, 6))
+
         txt = tk.Text(win, height=9, wrap="char", font=("Consolas", 9))
         txt.pack(fill="both", expand=True, padx=10)
         result = tk.StringVar(value="")
@@ -483,9 +496,14 @@ class App:
             result.set(f"提取到 {found}，已填入华为 ID")
             self.log(f"\n=== 从 cookie 提取到华为 ID: {found}")
 
+        def open_console():
+            webbrowser.open(AGC_CONSOLE)
+            result.set("已在浏览器打开 AGC 控制台 —— 登录后按 F12 复制 x-hd-grey")
+
         row = ttk.Frame(win)
         row.pack(pady=(0, 10))
-        ttk.Button(row, text="提取", command=do).pack(side="left")
+        ttk.Button(row, text="打开 AGC 控制台", command=open_console).pack(side="left")
+        ttk.Button(row, text="提取", command=do).pack(side="left", padx=(12, 0))
         ttk.Button(row, text="关闭", command=win.destroy).pack(side="left", padx=8)
 
     def on_refresh_info(self):
