@@ -388,7 +388,7 @@ class App:
     def on_scan(self):
         if self.busy:
             return
-        self.set_busy(True, "扫描中（12 秒）...")
+        self.set_busy(True, "扫描中 ...")
         known = self.addr_var.get().strip() or None
         self.log(f"扫描 ...（优先认 {known}）" if known else "扫描 ...")
 
@@ -401,6 +401,8 @@ class App:
         if not addr:
             self.status_var.set("没找到手表（手表要先进入广播状态）")
             self.log("未发现手表。触发方式：手机连上手表 → 手机蓝牙设置里取消配对。")
+            self.log("也可以直接把手表地址填进「设备地址」再点「连接」，"
+                     "比如从扫描工具里看到的那串。")
             return
         self.addr_var.set(addr)
         self.cfg["address"] = addr
